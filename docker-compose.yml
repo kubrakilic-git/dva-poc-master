@@ -1,0 +1,146 @@
+services:
+  # --- Jitsi ---
+  web:
+    container_name: jitsi-web
+    image: jitsi/web:stable-9646
+    ports:
+      - "${JITSI_HTTP_PORT}:80"
+      - "${JITSI_HTTPS_PORT}:443"
+    environment:
+      - PUBLIC_URL=${JITSI_PUBLIC_URL}
+      - XMPP_DOMAIN=${XMPP_DOMAIN}
+      - XMPP_AUTH_DOMAIN=auth.${XMPP_DOMAIN}
+      - XMPP_BOSH_URL_BASE=http://prosody:5280
+      - XMPP_MUC_DOMAIN=muc.${XMPP_DOMAIN}
+      - JICOFO_AUTH_USER=focus
+      - TZ=${TZ}
+    volumes:
+      - jitsi-web:/config
+    depends_on:
+      - prosody
+    networks:
+      - jitsi
+
+  prosody:
+    container_name: jitsi-prosody
+    image: jitsi/prosody:stable-9646
+    environment:
+      - XMPP_DOMAIN=${XMPP_DOMAIN}
+      - XMPP_AUTH_DOMAIN=auth.${XMPP_DOMAIN}
+      - XMPP_MUC_DOMAIN=muc.${XMPP_DOMAIN}
+      - XMPP_INTERNAL_MUC_DOMAIN=internal-muc.${XMPP_DOMAIN}
+      - JICOFO_AUTH_USER=focus
+      - JICOFO_AUTH_PASSWORD=${JICOFO_AUTH_PASSWORD}
+      - JVB_AUTH_USER=jvb
+      - JVB_AUTH_PASSWORD=${JVB_AUTH_PASSWORD}
+      - JIBRI_XMPP_USER=jibri
+      - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
+      - JIBRI_RECORDER_USER=recorder
+      - JIBRI_RECORDER_PASSWORD=${JIBRI_RECORDER_PASSWORD}
+      - TZ=${TZ}
+    volumes:
+      - jitsi-prosody:/config
+    networks:
+      - jitsi
+
+  jicofo:
+    container_name: jitsi-jicofo
+    image: jitsi/jicofo:stable-9646
+    environment:
+      - XMPP_DOMAIN=${XMPP_DOMAIN}
+      - XMPP_HOST=prosody
+      - XMPP_AUTH_DOMAIN=auth.${XMPP_DOMAIN}
+      - XMPP_INTERNAL_MUC_DOMAIN=internal-muc.${XMPP_DOMAIN}
+      - JICOFO_AUTH_USER=focus
+      - JICOFO_AUTH_PASSWORD=${JICOFO_AUTH_PASSWORD}
+      - JIBRI_XMPP_USER=jibri
+      - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
+      - TZ=${TZ}
+    depends_on:
+      - prosody
+    networks:
+      - jitsi
+
+  jibri:
+    container_name: jitsi-jibri
+    image: jitsi/jibri:stable-9646
+    environment:
+      - XMPP_AUTH_DOMAIN=auth.${XMPP_DOMAIN}
+      - XMPP_INTERNAL_MUC_DOMAIN=internal-muc.${XMPP_DOMAIN}
+      - XMPP_SERVER=prosody
+      - JIBRI_XMPP_USER=jibri
+      - JIBRI_XMPP_PASSWORD=${JIBRI_XMPP_PASSWORD}
+      - JIBRI_RECORDER_USER=recorder
+      - JIBRI_RECORDER_PASSWORD=${JIBRI_RECORDER_PASSWORD}
+      - JIBRI_RECORDING_DIR=/config/recordings
+      - JIBRI_FINALIZE_RECORDING_SCRIPT_PATH=/config/finalize.sh
+      - DISPLAY=:0
+      - TZ=${TZ}
+    volumes:
+      - jibri-recordings:/config/recordings
+      - /dev/shm:/dev/shm
+    cap_add:
+      - SYS_ADMIN
+    depends_on:
+      - prosody
+    networks:
+      - jitsi
+
+  jvb:
+    container_name: jitsi-jvb
+    image: jitsi/jvb:stable-9646
+    ports:
+      - "${JVB_PORT}:10000/udp"
+    environment:
+      - XMPP_AUTH_DOMAIN=auth.${XMPP_DOMAIN}
+      - XMPP_INTERNAL_MUC_DOMAIN=internal-muc.${XMPP_DOMAIN}
+      - XMPP_HOST=prosody
+      - JVB_AUTH_USER=jvb
+      - JVB_AUTH_PASSWORD=${JVB_AUTH_PASSWORD}
+      - JVB_ADVERTISE_IPS=${JVB_ADVERTISE_IPS}
+      - TZ=${TZ}
+    depends_on:
+      - prosody
+    networks:
+      - jitsi
+
+  # --- Uygulama servisleri (production) ---
+  dva-backend:
+    container_name: dva-backend
+    profiles: [app]
+    build:
+      context: ./dva-backend
+    ports:
+      - "${BACKEND_PORT}:8080"
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+  dva-applicant-frontend:
+    container_name: dva-applicant-frontend
+    profiles: [app]
+    build:
+      context: ./dva-applicant-frontend
+    ports:
+      - "${APPLICANT_FRONTEND_PORT}:80"
+    depends_on:
+      - dva-backend
+
+  dva-management-frontend:
+    container_name: dva-management-frontend
+    profiles: [app]
+    build:
+      context: ./dva-management-frontend
+    ports:
+      - "${MANAGEMENT_FRONTEND_PORT}:80"
+    depends_on:
+      - dva-backend
+
+volumes:
+  jitsi-web:
+  jitsi-prosody:
+  jibri-recordings:
+
+networks:
+  jitsi:
